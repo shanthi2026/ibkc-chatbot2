@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IBKC Rule-Based Chatbot</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #111a2e;
+      --text: #e8edf7;
+      --muted: #b9c4dd;
+      --accent: #3b82f6;
+      --accent2: #1d4ed8;
+      --user: #0ea5e9;
+      --bot: #22c55e;
+      --shadow: 0 10px 30px rgba(0,0,0,.25);
+      --radius: 14px;
+      --font: system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: linear-gradient(135deg, #0b1220 0%, #0a0f1c 50%, #070b14 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .launcher {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: var(--shadow);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      user-select: none;
+      z-index: 9999;
+    }
+    .launcher:hover { background: var(--accent2); }
+    .launcher svg { width: 26px; height: 26px; fill: #fff; }
+
+    .chat {
+      position: fixed;
+      right: 18px;
+      bottom: 86px;
+      width: 360px;
+      max-width: calc(100vw - 36px);
+      height: 520px;
+      max-height: calc(100vh - 120px);
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: none;
+      z-index: 9999;
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .chat.open { display: flex; flex-direction: column; }
+
+    .chat-header {
+      padding: 14px 14px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: rgba(255,255,255,.03);
+      border-bottom: 1px solid rgba(255,255,255,.08);
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 999px;
+      background: var(--bot);
+      box-shadow: 0 0 0 6px rgba(34,197,94,.12);
+    }
+    .chat-title { font-weight: 700; font-size: 14px; }
+    .chat-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .header-text { display: flex; flex-direction: column; line-height: 1.1; }
+    .close {
+      margin-left: auto;
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      font-size: 20px;
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 10px;
+    }
+    .close:hover { background: rgba(255,255,255,.06); color: #fff; }
+
+    .chat-body {
+      padding: 14px;
+      overflow: auto;
+      flex: 1;
+    }
+
+    .msg {
+      display: flex;
+      margin: 10px 0;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .bubble {
+      padding: 10px 12px;
+      border-radius: 14px;
+      max-width: 85%;
+      font-size: 13.5px;
+      line-height: 1.35;
+      white-space: pre-line;
+      border: 1px solid rgba(255,255,255,.06);
+    }
+
+    .msg.bot .bubble {
+      background: rgba(34,197,94,.10);
+      border-color: rgba(34,197,94,.25);
+    }
+
+    .msg.user { justify-content: flex-end; }
+    .msg.user .bubble {
+      background: rgba(14,165,233,.12);
+      border-color: rgba(14,165,233,.30);
+    }
+
+    .quick {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn {
+      background: rgba(255,255,255,.06);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,.10);
+      padding: 8px 10px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .btn:hover { background: rgba(255,255,255,.10); }
+
+    .chat-footer {
+      padding: 10px;
+      border-top: 1px solid rgba(255,255,255,.08);
+      display: flex;
+      gap: 8px;
+      background: rgba(255,255,255,.02);
+    }
+    input {
+      flex: 1;
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.10);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      outline: none;
+      font-size: 13px;
+    }
+    input::placeholder { color: rgba(232,237,247,.55); }
+    .send {
+      background: var(--accent);
+      border: 0;
+      color: #fff;
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .send:hover { background: var(--accent2); }
+
+    .note {
+      margin-top: 8px;
+      font-size: 11px;
+      color: rgba(185,196,221,.85);
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Launcher Button -->
+  <div class="launcher" id="launcher" title="Chat">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3C6.49 3 2 6.82 2 11.5c0 2.44 1.24 4.64 3.25 6.2L4 22l4.66-1.98c1.04.29 2.16.45 3.34.45 5.51 0 10-3.82 10-8.5S17.51 3 12 3zm-4 9h8v2H8v-2zm0-4h8v2H8V8z"/>
+    </svg>
+  </div>
+
+  <!-- Chat Window -->
+  <div class="chat" id="chat">
+    <div class="chat-header">
+      <div class="brand-dot"></div>
+      <div class="header-text">
+        <div class="chat-title">IBKC Assist</div>
+        <div class="chat-sub">Rule-based website assistant</div>
+      </div>
+      <button class="close" id="closeBtn" aria-label="Close">×</button>
+    </div>
+
+    <div class="chat-body" id="chatBody"></div>
+
+    <div class="chat-footer">
+      <input id="userInput" type="text" placeholder="Type here (or use buttons)..." />
+      <button class="send" id="sendBtn">Send</button>
+    </div>
+  </div>
+
+  <script>
+    // ===== SETTINGS (EDIT THESE) =====
+    const CONTACT_EMAIL = "info@intergrande-bkc.com";
+    const CONTACT_PHONE = "+971 XX XXX XXXX"; // <-- replace
+    const WORKING_HOURS = "Sunday to Thursday, 8:00 AM – 6:00 PM";
+
+    const LINKEDIN_CAREERS_URL = "https://www.linkedin.com/company/intergrande-bkc/"; // replace if needed
+    const RECRUITER_EMAIL = "careers@intergrande-bkc.com"; // replace if needed
+
+    // This endpoint is handled by server.js (backend)
+    const QUOTE_ENDPOINT = "/send-quote";
+
+    // Conversation state
+    const state = {
+      currentNode: "WELCOME",
+      quote: {
+        name: "",
+        company: "",
+        clientEmail: "",
+        contactNumber: "",
+        service: "",
+        qtyLocation: ""
+      }
+    };
+
+    const nodes = {
+      WELCOME: {
+        bot:
+`Welcome to Intergrande BKC Group of Companies.
+Thank you for visiting our official website.
+
+I’m here to assist you. Please select an option below.`,
+        buttons: [
+          { label: "Our Services", next: "SERVICES" },
+          { label: "Get a Quote", next: "QUOTE_INTRO" },
+          { label: "Careers", next: "CAREERS" },
+          { label: "Contact Us", next: "CONTACT" }
+        ]
+      },
+
+      SERVICES: {
+        bot:
+`Intergrande BKC provides comprehensive manpower supply and support services across the UAE.`,
+        buttons: [
+          { label: "Construction & Infrastructure", next: "SERVICES_CONSTRUCTION" },
+          { label: "Skilled & Semi-Skilled Manpower", next: "SERVICES_SKILLED" },
+          { label: "Facilities & Support Services", next: "SERVICES_FACILITIES" },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      SERVICES_CONSTRUCTION: {
+        bot:
+`We supply experienced manpower for construction and infrastructure projects, including skilled and semi-skilled workers, supervisors, and support staff.
+
+Our teams are deployed across major projects in the UAE, ensuring reliability, compliance, and timely mobilisation.`,
+        buttons: [
+          { label: "Back to Services", next: "SERVICES" },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      SERVICES_SKILLED: {
+        bot:
+`We provide skilled and semi-skilled manpower across multiple trades, tailored to project and operational requirements.
+
+Our workforce is mobilised in compliance with UAE labour regulations and industry standards.`,
+        buttons: [
+          { label: "Back to Services", next: "SERVICES" },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      SERVICES_FACILITIES: {
+        bot:
+`We offer facilities and support services to meet operational needs, including site support, logistics assistance, and general workforce solutions.`,
+        buttons: [
+          { label: "Back to Services", next: "SERVICES" },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      // ===== CAREERS FLOW =====
+      CAREERS: {
+        bot:
+`Thank you for your interest in joining Intergrande BKC Group of Companies.
+
+Recruitment Email: ${RECRUITER_EMAIL}
+
+Please choose an option below.`,
+        buttons: [
+          { label: "View Jobs on LinkedIn", action: "OPEN_LINKEDIN" },
+          { label: "Email Your CV", next: "CAREERS_EMAIL_CV" },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      CAREERS_EMAIL_CV: {
+        bot:
+`Please email your CV to:
+
+${RECRUITER_EMAIL}
+
+Click “Open Email Draft” to compose an email. Then attach your CV and press Send.`,
+        buttons: [
+          { label: "Open Email Draft", action: "EMAIL_RECRUITER" },
+          { label: "Back to Careers", next: "CAREERS" },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      CONTACT: {
+        bot:
+`You may contact Intergrande BKC Group of Companies through the following channels:
+
+Email: ${CONTACT_EMAIL}
+Phone: ${CONTACT_PHONE}
+Working Hours: ${WORKING_HOURS}`,
+        buttons: [
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      // ===== QUOTE FLOW =====
+      QUOTE_INTRO: {
+        bot:
+`We’ll be happy to assist you with a quotation.
+
+Please provide the details below.`,
+        buttons: [
+          { label: "Start Quote Request", next: "QUOTE_STEP_1", resetQuote: true },
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      },
+
+      QUOTE_STEP_1: { bot: "May I have your full name, please?", buttons: [{ label: "Back to Main Menu", next: "WELCOME", resetQuote: true }] },
+      QUOTE_STEP_2: { bot: "Thank you. Please share your company name.", buttons: [{ label: "Back to Main Menu", next: "WELCOME", resetQuote: true }] },
+      QUOTE_STEP_3: { bot: "Please provide your email address (so we can reply to you).", buttons: [{ label: "Back to Main Menu", next: "WELCOME", resetQuote: true }] },
+      QUOTE_STEP_4: { bot: "Please provide your contact number (optional).", buttons: [{ label: "Back to Main Menu", next: "WELCOME", resetQuote: true }] },
+      QUOTE_STEP_5: { bot: "What type of manpower or service do you require?", buttons: [{ label: "Back to Main Menu", next: "WELCOME", resetQuote: true }] },
+      QUOTE_STEP_6: { bot: "Approximately how many workers do you require, and for which location?", buttons: [{ label: "Back to Main Menu", next: "WELCOME", resetQuote: true }] },
+
+      QUOTE_DONE: {
+        bot:
+`Thank you for your enquiry.
+
+Our sales team will review the details and contact you shortly.`,
+        buttons: [
+          { label: "Back to Main Menu", next: "WELCOME", resetQuote: true }
+        ]
+      },
+
+      FALLBACK: {
+        bot:
+`Thank you for your message.
+
+For further assistance, please select an option from the menu or contact our team directly.`,
+        buttons: [
+          { label: "Back to Main Menu", next: "WELCOME" }
+        ]
+      }
+    };
+
+    // ===== UI HELPERS =====
+    const chat = document.getElementById("chat");
+    const launcher = document.getElementById("launcher");
+    const closeBtn = document.getElementById("closeBtn");
+    const chatBody = document.getElementById("chatBody");
+    const userInput = document.getElementById("userInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function addMessage(text, who = "bot") {
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + who;
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+      wrap.appendChild(bubble);
+      chatBody.appendChild(wrap);
+      chatBody.scrollTop = chatBody.scrollHeight;
+    }
+
+    function resetQuote() {
+      state.quote = { name:"", company:"", clientEmail:"", contactNumber:"", service:"", qtyLocation:"" };
+    }
+
+    function renderButtons(buttons) {
+      if (!buttons || !buttons.length) return;
+      const quick = document.createElement("div");
+      quick.className = "quick";
+
+      buttons.forEach(b => {
+        const btn = document.createElement("button");
+        btn.className = "btn";
+        btn.textContent = b.label;
+
+        btn.onclick = () => {
+          // Actions
+          if (b.action === "OPEN_LINKEDIN") {
+            window.open(LINKEDIN_CAREERS_URL, "_blank");
+            return;
+          }
+
+          if (b.action === "EMAIL_RECRUITER") {
+            const subject = encodeURIComponent("Job Application – Intergrande BKC");
+            const body = encodeURIComponent(
+              "Dear Recruitment Team,\n\nPlease find my CV attached for your review.\n\nRegards,\n"
+            );
+            // Note: attachments cannot be auto-added via mailto (browser security)
+            window.location.href = `mailto:${RECRUITER_EMAIL}?subject=${subject}&body=${body}`;
+            return;
+          }
+
+          if (b.resetQuote) resetQuote();
+          if (b.next) goTo(b.next);
+        };
+
+        quick.appendChild(btn);
+      });
+
+      chatBody.appendChild(quick);
+      chatBody.scrollTop = chatBody.scrollHeight;
+    }
+
+    function goTo(nodeKey) {
+      state.currentNode = nodeKey;
+      const node = nodes[nodeKey] || nodes.FALLBACK;
+      addMessage(node.bot, "bot");
+      renderButtons(node.buttons);
+    }
+
+    // ===== TEXT INPUT RULES =====
+    function handleFreeText(text) {
+      const t = text.trim();
+      if (!t) return;
+
+      addMessage(t, "user");
+
+      // Quote flow (step-by-step)
+      if (state.currentNode.startsWith("QUOTE_STEP_")) {
+        if (state.currentNode === "QUOTE_STEP_1") {
+          state.quote.name = t;
+          goTo("QUOTE_STEP_2");
+          return;
+        }
+
+        if (state.currentNode === "QUOTE_STEP_2") {
+          state.quote.company = t;
+          goTo("QUOTE_STEP_3");
+          return;
+        }
+
+        if (state.currentNode === "QUOTE_STEP_3") {
+          const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
+          if (!emailOk) {
+            addMessage("Please enter a valid email address (example: name@company.com).", "bot");
+            return;
+          }
+          state.quote.clientEmail = t;
+          goTo("QUOTE_STEP_4");
+          return;
+        }
+
+        if (state.currentNode === "QUOTE_STEP_4") {
+          state.quote.contactNumber = t;
+          goTo("QUOTE_STEP_5");
+          return;
+        }
+
+        if (state.currentNode === "QUOTE_STEP_5") {
+          state.quote.service = t;
+          goTo("QUOTE_STEP_6");
+          return;
+        }
+
+        if (state.currentNode === "QUOTE_STEP_6") {
+          state.quote.qtyLocation = t;
+
+          // Send to backend -> backend emails sales@ with Reply-To = clientEmail
+          fetch(QUOTE_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(state.quote)
+          })
+          .then(async (r) => {
+            if (!r.ok) throw new Error(await r.text());
+            return r.json();
+          })
+          .then(() => {
+            goTo("QUOTE_DONE");
+          })
+          .catch((err) => {
+            console.error(err);
+            addMessage("Thanks. We could not submit your request automatically. Please use Contact Us to reach our team.", "bot");
+            renderButtons([
+              { label: "Contact Us", next: "CONTACT" },
+              { label: "Back to Main Menu", next: "WELCOME", resetQuote: true }
+            ]);
+          });
+
+          return;
+        }
+      }
+
+      // Basic keyword routing (optional)
+      const low = t.toLowerCase();
+      if (low.includes("service")) return goTo("SERVICES");
+      if (low.includes("quote") || low.includes("quotation") || low.includes("pricing")) return goTo("QUOTE_INTRO");
+      if (low.includes("career") || low.includes("job") || low.includes("apply")) return goTo("CAREERS");
+      if (low.includes("contact") || low.includes("email") || low.includes("phone")) return goTo("CONTACT");
+
+      return goTo("FALLBACK");
+    }
+
+    // ===== EVENTS =====
+    launcher.onclick = () => {
+      chat.classList.add("open");
+      if (chatBody.childElementCount === 0) {
+        goTo("WELCOME");
+        const note = document.createElement("div");
+        note.className = "note";
+        note.textContent = "Tip: Use buttons for faster navigation.";
+        chatBody.appendChild(note);
+      }
+      setTimeout(() => userInput.focus(), 150);
+    };
+
+    closeBtn.onclick = () => chat.classList.remove("open");
+
+    sendBtn.onclick = () => {
+      const text = userInput.value;
+      userInput.value = "";
+      handleFreeText(text);
+    };
+
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const text = userInput.value;
+        userInput.value = "";
+        handleFreeText(text);
+      }
+    });
+  </script>
+</body>
+</html>
